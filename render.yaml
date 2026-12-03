@@ -1,0 +1,45 @@
+# Render Blueprint — GameVault API
+# Docs: https://render.com/docs/blueprint-spec
+#
+# After deploy:
+# 1. Set SECRET_KEY, RAWG_API_KEY, FRONTEND_ORIGIN, COOKIE_SECURE=true
+# 2. Attach a PostgreSQL and Redis (or managed Redis) and map DATABASE_URL / REDIS_URL
+# 3. Run migrations once: alembic upgrade head (Render releaseCommand below)
+
+services:
+  - type: web
+    name: gamevault-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/v1/health
+    dockerContext: .
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: FRONTEND_ORIGIN
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: gamevault-db
+          property: connectionString
+      - key: REDIS_URL
+        sync: false
+      - key: RAWG_API_KEY
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+      - key: SUPABASE_BUCKET
+        value: gamevault
+    # Render Postgres URLs are often postgres:// — rewrite to async driver if needed
+    # in an entrypoint, or set DATABASE_URL manually to postgresql+asyncpg://...
+
+databases:
+  - name: gamevault-db
+    plan: free

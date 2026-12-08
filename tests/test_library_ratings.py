@@ -49,7 +49,8 @@ async def test_rating_upsert_uniqueness(client: AsyncClient, db_session: AsyncSe
 
     first = await client.put(f"/api/v1/ratings/{game.id}", json={"score": 8.5})
     assert first.status_code == 200, first.text
-    assert float(first.json()["score"]) == 8.5
+    assert isinstance(first.json()["score"], float)
+    assert first.json()["score"] == 8.5
     assert first.json()["game_id"] == str(game.id)
 
     second = await client.put(f"/api/v1/ratings/{game.id}", json={"score": 9.0})
@@ -64,7 +65,8 @@ async def test_rating_upsert_uniqueness(client: AsyncClient, db_session: AsyncSe
     assert summary.status_code == 200, summary.text
     body = summary.json()
     assert body["count"] == 1
-    assert float(body["average"]) == 9.0
+    assert isinstance(body["average"], float)
+    assert body["average"] == 9.0
 
     deleted = await client.delete(f"/api/v1/ratings/{game.id}")
     assert deleted.status_code == 204

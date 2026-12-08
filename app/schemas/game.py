@@ -2,7 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
 
 class GenreOut(BaseModel):
@@ -77,6 +77,10 @@ class RatingOut(BaseModel):
     score: Decimal
     updated_at: datetime
 
+    @field_serializer("score")
+    def serialize_score(self, value: Decimal) -> float:
+        return float(value)
+
 
 class LibraryEntryOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -117,6 +121,12 @@ class RatingsSummary(BaseModel):
     game_id: UUID
     count: int
     average: Decimal | None = None
+
+    @field_serializer("average")
+    def serialize_average(self, value: Decimal | None) -> float | None:
+        if value is None:
+            return None
+        return float(value)
 
 
 class DiscoverSection(BaseModel):

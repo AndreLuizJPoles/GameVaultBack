@@ -1,7 +1,7 @@
 from datetime import UTC, date, datetime
 from uuid import UUID
 
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import Select, func, inspect, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -257,6 +257,19 @@ class GameRepository:
                 )
             )
 
+        # get_or_create_* flushes the session, which inserts a brand-new Game
+        # before its collections exist. Replacing or clearing an unloaded
+        # collection then lazy-loads in sync code and raises MissingGreenlet.
+        await self._ensure_collections_loaded(
+            game,
+            "genres",
+            "platforms",
+            "tags",
+            "developers",
+            "publishers",
+            "screenshots",
+            "trailers",
+        )
         game.genres = genres
         game.platforms = platforms
         game.tags = tags
@@ -267,6 +280,7 @@ class GameRepository:
         await self.session.flush()
 
         if screenshots is not None:
+            await self._ensure_collections_loaded(game, "screenshots")
             game.screenshots.clear()
             await self.session.flush()
             for item in screenshots:
@@ -283,6 +297,7 @@ class GameRepository:
                 )
 
         if trailers is not None:
+            await self._ensure_collections_loaded(game, "trailers")
             game.trailers.clear()
             await self.session.flush()
             for item in trailers:
@@ -311,3 +326,14 @@ class GameRepository:
             ],
         )
         return game
+
+    async def _ensure_collections_loaded(self, game: Game, *names: str) -> None:
+        state = inspect(game)
+        if not state.persistent:
+            for name in names:
+                if name in state.unloaded:
+                    setattr(game, name, [])
+            return
+        missing = [name for name in names if name in state.unloaded]
+        if missing:
+            await self.session.refresh(game, attribute_names=missing)

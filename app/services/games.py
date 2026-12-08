@@ -4,6 +4,7 @@ from uuid import UUID
 import httpx
 import redis.asyncio as redis
 from fastapi import HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.game import Game
@@ -266,11 +267,23 @@ class GamesService:
                 trailers = await self.rawg.get_game_movies(slug)
             except (httpx.HTTPError, RuntimeError):
                 trailers = []
-            return await self.games.upsert_from_rawg(
-                rawg_data,
-                screenshots=screenshots,
-                trailers=trailers,
-            )
+            try:
+                return await self.games.upsert_from_rawg(
+                    rawg_data,
+                    screenshots=screenshots,
+                    trailers=trailers,
+                )
+            except IntegrityError:
+                # The detail page also requests the rating summary, so two
+                # requests can sync the same new game. The loser hits
+                # uq_games_rawg_id; return the row the winner committed.
+                await self.session.rollback()
+                local = await self.games.get_by_slug(slug)
+                if local is None and rawg_data.get("id") is not None:
+                    local = await self.games.get_by_rawg_id(int(rawg_data["id"]))
+                if local is not None:
+                    return local
+                raise
         except RuntimeError as exc:
             local = await self.games.get_by_slug(slug)
             if local:
